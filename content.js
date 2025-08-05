@@ -181,12 +181,20 @@ browser.runtime.onMessage.addListener((message) => {
   }
 });
 
-// Immediate TODOS:
-// 1. handle "Keep in Cart" - Double check this case.
-// Availablility change - keeps it in the cart on backend, but doesn't look like it in frontend and when we click 'Keep in Cart' it doesnt inject brohlik button
+// TODOS:
+// 1. handle "Keep in Cart" and "Availability" price change section
+// Items in this section seem to be added to the frontend displayed cart total, making the total displayed there and in popup different
+// However, the website blocks user from continue to checkout until these 'Availability change' items have been dealt with...
+// Then it calls cart-review/item/{id}, and totals + shopping cart are updated
+// This means maybe we do not need to handle anything here...
 
-// 2. We may want to implement some localStorage so they can navigate away and back to cart
-// 3. Should normalise productId as ALWAYS a string (it can be a number when coming from rohlik api)
-// 4. Config for users
-// 5. Add tests
-// 6. As per the mozilla extension-workshop security recommendations, we should replace the native button implementation with iframes: https://extensionworkshop.com/documentation/develop/build-a-secure-extension/
+// 2. Core feature: Popup with a form for user config and display of totals (check webflow designs)
+// 3. Storage: Implement persistent user-item assignment state
+// 4. Tests (jest, https://lusito.github.io/mockzilla-webextension/, https://sqaexperts.com/testing-browser-extensions/)
+// 5. Security: Mozilla extension-workshop security recommends to use iframes, not native buttons : https://extensionworkshop.com/documentation/develop/build-a-secure-extension/
+// 6. Bundling/Refactor: Rollup.js to prep for publication and refactors to separate modules (and swap to TS)
+// 7. Language and Locale: i18n, check how it runs on German version, etc. Add czech language to the popup config?
+// 8. Publish for firefox
+// 9. Multi-browser support
+
+// * Should normalise productId as ALWAYS a string (it can be a number when coming from rohlik api)*
