@@ -1,43 +1,86 @@
-body {
-  font-family: sans-serif;
-  font-size: 14px;
+/* First we are developing in jsfiddle: https://jsfiddle.net/dewey_decibel/xpzqjrfd/2/
+
+- injected cart button has been repositioned
+- handling dark and light mode (different color fallbacks)
+- all styles should use rohlik variables with computed fallbacks */
+
+* {
   margin: 0;
-  padding: 12px;
-  width: 200px;
-  background-color: #f8f9fa;
-  color: #333;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen,
+    Ubuntu, Cantarell, sans-serif;
+  background-color: #f2f4f4;
+  width: 400px;
+  min-height: 300px;
 }
 
 .container {
+  padding: 30px 40px;
+  /* background-color: #e8e8e8; */
+}
+
+.title {
+  font-size: 32px;
+  font-weight: 700;
+  text-align: center;
+  color: #2c2c2c;
+  margin-bottom: 40px;
+  letter-spacing: -0.5px;
+}
+
+.content {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
+  gap: 60px;
 }
 
-h1 {
-  font-size: 16px;
-  margin: 0;
-  color: #2c3e50;
+.users-section,
+.totals-section {
+  flex: 1;
 }
 
-.user-list {
+.section-title {
+  font-size: 24px;
+  font-weight: 700;
+  color: #2c2c2c;
+  margin-bottom: 20px;
+}
+
+.users-list,
+.totals-list {
   list-style: none;
-  padding: 0;
-  margin: 0;
 }
 
-.user-list li {
-  display: flex;
-  justify-content: space-between;
-  padding: 4px 0;
-  border-bottom: 1px solid #ddd;
+.user-item,
+.total-item {
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  background-color: #f5f5f5;
+  border-radius: 4px;
+  color: #2c2c2c;
+  font-size: 14px;
 }
 
-.label {
-  font-weight: bold;
+.add-user-btn {
+  margin-top: 12px;
+  padding: 10px 18px;
+  background-color: var(--color-icon-brand, #256933);
+  color: white;
+  border: none;
+  border-radius: 4px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.2s;
 }
 
-.value {
-  min-width: 50px;
-  text-align: right;
+.add-user-btn:hover {
+  /* background-color: #234d2f; */
+}
+
+.add-user-btn:active {
+  /* background-color: #1a3a23; */
 }
