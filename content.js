@@ -182,6 +182,11 @@ browser.runtime.onMessage.addListener((message) => {
 });
 
 // TODOS:
+// Test the changes I made for fixing types
+// Then the first focus before anything else is to have a storage solution.
+// After that, fix the other logic / edgecases so price is always 100% accurate
+// Finally, we can do the UI and proceed down this list
+
 // 1. handle "Keep in Cart" and "Availability" price change section
 // Items in this section seem to be added to the frontend displayed cart total, making the total displayed there and in popup different
 // However, the website blocks user from continue to checkout until these 'Availability change' items have been dealt with...
@@ -198,3 +203,6 @@ browser.runtime.onMessage.addListener((message) => {
 // 9. Multi-browser support
 
 // * Should normalise productId as ALWAYS a string (it can be a number when coming from rohlik api)*
+
+// '+ Returnable packaging CZK 5.00 (included in cart total, but not counted by the extension)
+// CSS for button positioning broke

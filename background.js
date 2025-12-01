@@ -11,13 +11,7 @@ const CART_REVIEW_ENDPOINT =
  */
 const shoppingCart = {};
 
-/**
- * Holds the calculated total costs for all the users
- * @type Totals
- */
-let totals = {};
-
-// doesn't include items left in keep in cart section, but the website DOES include them in the total
+// doesn't include items left in keep in cart section, or if there returnable packaging cost added, but the website DOES include them in the total
 // this total reflects ONLY the cost of the items, not tip nor the 'to be calculated' delivery fee
 function calculateTotals() {
   /** @type {Totals} */
@@ -153,7 +147,6 @@ function interceptor(details) {
     const availableItems = getAvailableItems(data);
 
     for (const item of availableItems) await updateItem(item);
-    Object.assign(totals, calculateTotals());
 
     filter.close();
   };
@@ -167,7 +160,6 @@ async function initShoppingCart() {
 
     const availableItems = getAvailableItems(data);
     availableItems.forEach(addItem);
-    Object.assign(totals, calculateTotals());
 
     const tabs = await getActiveTab();
     await browser.tabs.sendMessage(tabs[0].id, {
@@ -201,8 +193,6 @@ function handleContentMessage(message) {
       productId: message.productId,
       user: message.user,
     });
-
-    Object.assign(totals, calculateTotals());
   }
 }
 
