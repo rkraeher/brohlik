@@ -18,5 +18,8 @@ interface CartData {
   notAvailableItems: Array<CartItem>;
 }
 
-type ShoppingCart = Record<number, CartItem>;
+type ShoppingCart = {
+  [productId: string]: CartItem;
+};
+
 type Totals = Record<string, number>;

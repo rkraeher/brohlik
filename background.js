@@ -20,9 +20,10 @@ let totals = {};
 // doesn't include items left in keep in cart section, but the website DOES include them in the total
 // this total reflects ONLY the cost of the items, not tip nor the 'to be calculated' delivery fee
 function calculateTotals() {
+  /** @type {Totals} */
   const totals = { JT: 0, RK: 0, Shared: 0 };
   for (const item of Object.values(shoppingCart)) {
-    if (item.price && item.quantity) {
+    if (item?.user && item?.price && item?.quantity) {
       totals[item.user] = (totals[item.user] || 0) + item.price * item.quantity;
     }
   }
@@ -87,8 +88,9 @@ async function updateItem(item) {
   };
 
   Object.keys(updatedItem).forEach((key) => {
-    if (updatedItem[key] == null) {
-      delete updatedItem[key];
+    const typedKey = /** @type {keyof CartItem} */ (key);
+    if (updatedItem[typedKey] == null) {
+      delete updatedItem[typedKey];
     }
   });
 
