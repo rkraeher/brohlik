@@ -27,6 +27,14 @@ declare global {
         files: string[];
       }) => Promise<void>;
     };
+    storage: {
+      local: {
+        set: (items: Record<string, any>) => Promise<void>;
+        get: (
+          keys?: string | string[] | Record<string, any> | null
+        ) => Promise<Record<string, any>>;
+      };
+    };
     tabs: {
       sendMessage(tabId: number, payload: any): Promise<void>;
       query(params: {

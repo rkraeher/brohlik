@@ -5,10 +5,11 @@
 /**
  * Creates a button that toggles between users. Includes a click handler that dispatches the updated user to the cart.
  * @param {string} productId - The id of the product to associate with the button.
- * @returns {HTMLButtonElement}
+ * @returns {Promise<HTMLButtonElement>}
+ * @param {string | undefined} user
  */
-function createBrohlikButton(productId) {
-  function updateUser() {
+async function createBrohlikButton(productId, user) {
+  async function updateUser() {
     button.classList.remove(classes[index]);
     index = (index + 1) % users.length;
 
@@ -19,14 +20,16 @@ function createBrohlikButton(productId) {
   }
 
   const button = document.createElement('button');
-  const buttonId = window.crypto.randomUUID(); // do we even need buttonId if we use productId for the cart?
-  button.id = buttonId;
-  button.textContent = 'JT'; // first user or some default (can come from shoppingCart in background.js)
 
-  const users = ['JT', 'RK', 'Shared']; // Should be dynamically set in the extension settings
-  const classes = ['user-one-btn', 'user-two-btn', 'shared-btn']; // user-green, user-blue, shared-pink...
+  const users = ['JT', 'RK', 'Shared'];
+  const classes = ['user-one-btn', 'user-two-btn', 'shared-btn'];
 
-  let index = 0;
+  const initialUser = user && users.includes(user) ? user : 'JT';
+  button.textContent = initialUser;
+
+  let index = users.indexOf(initialUser);
+  button.classList.add(classes[index]);
+
   button.addEventListener('click', updateUser);
 
   return button;
@@ -93,9 +96,10 @@ function findCounterContainer(productId) {
 /**
  * Injects the toggle button for a specific item row.
  * @param {string} productId - The productId to inject a button for.
- * @returns {void}
+ * @returns {Promise<void>}
+ * @param {string | undefined} [user]
  */
-function injectBrohlikButton(productId) {
+async function injectBrohlikButton(productId, user) {
   const counterContainer = findCounterContainer(productId);
   if (!counterContainer || !(counterContainer instanceof HTMLElement)) return;
 
@@ -110,7 +114,7 @@ function injectBrohlikButton(productId) {
   const brohlikContainer = document.createElement('div');
   brohlikContainer.classList.add('brohlik');
 
-  const brohlikButton = createBrohlikButton(productId);
+  const brohlikButton = await createBrohlikButton(productId, user);
   brohlikContainer.appendChild(brohlikButton);
 
   innerItemWrapper.classList.add('overrides');
@@ -119,9 +123,10 @@ function injectBrohlikButton(productId) {
 
 /**
  * Finds all unique productIds in the website cart and injects buttons for each.
- * @returns {void}
+ * @param {ShoppingCart} shoppingCart
+ * @returns {Promise<void>}
  */
-function injectAllBrohlikButtons() {
+async function injectAllBrohlikButtons(shoppingCart) {
   const productIdElements = document.querySelectorAll(
     '[data-test="counter"] [data-product-id]'
   );
@@ -133,7 +138,10 @@ function injectAllBrohlikButtons() {
     if (id) uniqueProductIds.add(id);
   });
 
-  uniqueProductIds.forEach(injectBrohlikButton);
+  for (const productId of uniqueProductIds) {
+    const user = shoppingCart[productId]?.user;
+    await injectBrohlikButton(productId, user);
+  }
 }
 
 /**
@@ -151,21 +159,22 @@ function dispatchCartUpdate(productId, user) {
 
 /**
  * Handles messages sent from the background script and performs actions
- * @param {{ action: MessageAction, productId?: string }} message
+ * @param {{ action: MessageAction, productId?: string, shoppingCart?: ShoppingCart }} message
  */
-function handleBackgroundMessage(message) {
+async function handleBackgroundMessage(message) {
   if (!message?.action) return;
 
   switch (message.action) {
     case 'INJECT_ALL_BROHLIK_BUTTONS':
-      setTimeout(injectAllBrohlikButtons, 2000);
+      if (message.shoppingCart) {
+        await injectAllBrohlikButtons(message.shoppingCart);
+      }
       break;
 
     case 'INJECT_BROHLIK_BUTTON':
-      setTimeout(
-        () => message.productId && injectBrohlikButton(message.productId),
-        2000
-      );
+      if (message.productId) {
+        await injectBrohlikButton(message.productId);
+      }
       break;
 
     default:
@@ -173,18 +182,16 @@ function handleBackgroundMessage(message) {
   }
 }
 
-browser.runtime.onMessage.addListener((message) => {
+browser.runtime.onMessage.addListener(async (message) => {
   try {
-    handleBackgroundMessage(message);
+    await handleBackgroundMessage(message);
   } catch (err) {
     console.error('Error handling background message:', err, message);
   }
 });
 
 // TODOS:
-// Test the changes I made for fixing types
-// Then the first focus before anything else is to have a storage solution.
-// After that, fix the other logic / edgecases so price is always 100% accurate
+// After storage - check the todo on storage.local.set - and reset feature, fix the other logic / edgecases so price is always 100% accurate
 // Finally, we can do the UI and proceed down this list
 
 // 1. handle "Keep in Cart" and "Availability" price change section

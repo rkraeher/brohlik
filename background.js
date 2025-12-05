@@ -11,6 +11,25 @@ const CART_REVIEW_ENDPOINT =
  */
 const shoppingCart = {};
 
+/**
+ * Load persisted shoppingCart from browser.storage into memory
+ */
+async function hydrateShoppingCart() {
+  const { shoppingCart: storedCart } = await browser.storage.local.get(
+    'shoppingCart'
+  );
+  if (!storedCart) return;
+
+  Object.keys(storedCart).forEach((productId) => {
+    shoppingCart[productId] = storedCart[productId];
+  });
+}
+
+(async function initBackground() {
+  await hydrateShoppingCart();
+  await initShoppingCart();
+})();
+
 // doesn't include items left in keep in cart section, or if there returnable packaging cost added, but the website DOES include them in the total
 // this total reflects ONLY the cost of the items, not tip nor the 'to be calculated' delivery fee
 function calculateTotals() {
@@ -36,13 +55,16 @@ async function getActiveTab() {
  * Add a new item to the shopping cart.
  * @param {CartItem} item
  */
-function addItem(item) {
+async function addItem(item) {
   const { productId, price, quantity, productName } = item;
   if (!productId) return;
   const defaultUser = 'JT';
 
+  const existingUser = shoppingCart[productId]?.user;
+  const user = existingUser || defaultUser;
+
   shoppingCart[productId] = {
-    user: defaultUser,
+    user,
     price,
     quantity,
     productName,
@@ -147,6 +169,9 @@ function interceptor(details) {
     const availableItems = getAvailableItems(data);
 
     for (const item of availableItems) await updateItem(item);
+    // TODO: It might make more sense to set this directly in updateItem and addItem,
+    // so it doesn't need to also be called each time those functions called
+    await browser.storage.local.set({ shoppingCart });
 
     filter.close();
   };
@@ -159,11 +184,14 @@ async function initShoppingCart() {
     const { data } = await response.json();
 
     const availableItems = getAvailableItems(data);
-    availableItems.forEach(addItem);
+    for (const item of availableItems) await addItem(item);
+
+    await browser.storage.local.set({ shoppingCart });
 
     const tabs = await getActiveTab();
     await browser.tabs.sendMessage(tabs[0].id, {
       action: 'INJECT_ALL_BROHLIK_BUTTONS',
+      shoppingCart,
     });
   } catch (error) {
     console.error('Error fetching cart data:', error);
@@ -186,19 +214,22 @@ browser.webRequest.onBeforeRequest.addListener(
  * Handles messages sent from the content script and performs actions
  * @param {{ action: MessageAction, productId?: number, user?: string }} message
  */
-function handleContentMessage(message) {
+async function handleContentMessage(message) {
   console.log(message);
+
   if (message.action === 'UPDATE_USER' && message?.productId && message?.user) {
-    updateItem({
+    await updateItem({
       productId: message.productId,
       user: message.user,
     });
+
+    await browser.storage.local.set({ shoppingCart });
   }
 }
 
-browser.runtime.onMessage.addListener((message) => {
+browser.runtime.onMessage.addListener(async (message) => {
   try {
-    handleContentMessage(message);
+    await handleContentMessage(message);
   } catch (err) {
     console.error('Error handling content message:', err, message);
   }
