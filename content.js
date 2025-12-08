@@ -2,19 +2,29 @@
 /// <reference path="./browser.d.ts" />
 /// <reference path="./types.d.ts" />
 
+const CONTENT_CONSTANTS = {
+  ACTIONS: {
+    INJECT_ALL_BUTTONS: 'INJECT_ALL_BUTTONS',
+    INJECT_BUTTON: 'INJECT_BUTTON',
+    UPDATE_USER: 'UPDATE_USER',
+  },
+  DEFAULT_USER: 'JT',
+};
+
+// ======= Button Creation =======
 /**
  * Creates a button that toggles between users. Includes a click handler that dispatches the updated user to the cart.
  * @param {string} productId - The id of the product to associate with the button.
  * @returns {Promise<HTMLButtonElement>}
  * @param {string | undefined} user
  */
-async function createBrohlikButton(productId, user) {
+async function createButton(productId, user) {
   async function updateUser() {
     button.classList.remove(classes[index]);
     index = (index + 1) % users.length;
 
     button.textContent = users[index];
-    dispatchCartUpdate(productId, users[index]);
+    dispatchUpdateUser(productId, users[index]);
 
     button.classList.add(classes[index]);
   }
@@ -24,7 +34,8 @@ async function createBrohlikButton(productId, user) {
   const users = ['JT', 'RK', 'Shared'];
   const classes = ['user-one-btn', 'user-two-btn', 'shared-btn'];
 
-  const initialUser = user && users.includes(user) ? user : 'JT';
+  const initialUser =
+    user && users.includes(user) ? user : CONTENT_CONSTANTS.DEFAULT_USER;
   button.textContent = initialUser;
 
   let index = users.indexOf(initialUser);
@@ -35,8 +46,9 @@ async function createBrohlikButton(productId, user) {
   return button;
 }
 
+// ======= DOM Helpers =======
 /**
- * Helper for getting DOM elements we need for positioning injected brohlik button
+ * Helper for getting DOM elements we need for positioning injected button
  * Finds the next sibling container that matches the selector.
  * @param {HTMLElement} reference - The reference element to search from.
  * @param {string} selector - The CSS selector to match sibling elements.
@@ -93,13 +105,14 @@ function findCounterContainer(productId) {
   );
 }
 
+// ======= Button Injection =======
 /**
  * Injects the toggle button for a specific item row.
  * @param {string} productId - The productId to inject a button for.
  * @returns {Promise<void>}
  * @param {string | undefined} [user]
  */
-async function injectBrohlikButton(productId, user) {
+async function injectButton(productId, user) {
   const counterContainer = findCounterContainer(productId);
   if (!counterContainer || !(counterContainer instanceof HTMLElement)) return;
 
@@ -114,7 +127,7 @@ async function injectBrohlikButton(productId, user) {
   const brohlikContainer = document.createElement('div');
   brohlikContainer.classList.add('brohlik');
 
-  const brohlikButton = await createBrohlikButton(productId, user);
+  const brohlikButton = await createButton(productId, user);
   brohlikContainer.appendChild(brohlikButton);
 
   innerItemWrapper.classList.add('overrides');
@@ -126,7 +139,7 @@ async function injectBrohlikButton(productId, user) {
  * @param {ShoppingCart} shoppingCart
  * @returns {Promise<void>}
  */
-async function injectAllBrohlikButtons(shoppingCart) {
+async function injectAllButtons(shoppingCart) {
   const productIdElements = document.querySelectorAll(
     '[data-test="counter"] [data-product-id]'
   );
@@ -140,18 +153,19 @@ async function injectAllBrohlikButtons(shoppingCart) {
 
   for (const productId of uniqueProductIds) {
     const user = shoppingCart[productId]?.user;
-    await injectBrohlikButton(productId, user);
+    await injectButton(productId, user);
   }
 }
 
+// ======= Messaging =======
 /**
- * Dispatches an update to the cart state handlers in background script.
+ * Dispatches a user update to the cart state in background script.
  * @param {string} productId
  * @param {string} user
  */
-function dispatchCartUpdate(productId, user) {
+function dispatchUpdateUser(productId, user) {
   browser.runtime.sendMessage({
-    action: 'UPDATE_USER',
+    action: CONTENT_CONSTANTS.ACTIONS.UPDATE_USER,
     productId,
     user,
   });
@@ -165,16 +179,12 @@ async function handleBackgroundMessage(message) {
   if (!message?.action) return;
 
   switch (message.action) {
-    case 'INJECT_ALL_BROHLIK_BUTTONS':
-      if (message.shoppingCart) {
-        await injectAllBrohlikButtons(message.shoppingCart);
-      }
+    case CONTENT_CONSTANTS.ACTIONS.INJECT_ALL_BUTTONS:
+      if (message.shoppingCart) await injectAllButtons(message.shoppingCart);
       break;
 
-    case 'INJECT_BROHLIK_BUTTON':
-      if (message.productId) {
-        await injectBrohlikButton(message.productId);
-      }
+    case CONTENT_CONSTANTS.ACTIONS.INJECT_BUTTON:
+      if (message.productId) await injectButton(message.productId);
       break;
 
     default:
@@ -182,6 +192,7 @@ async function handleBackgroundMessage(message) {
   }
 }
 
+// ======= Browser Listeners =======
 browser.runtime.onMessage.addListener(async (message) => {
   try {
     await handleBackgroundMessage(message);
@@ -191,25 +202,29 @@ browser.runtime.onMessage.addListener(async (message) => {
 });
 
 // TODOS:
-// After storage - check the todo on storage.local.set - and reset feature, fix the other logic / edgecases so price is always 100% accurate
-// Finally, we can do the UI and proceed down this list
 
-// 1. handle "Keep in Cart" and "Availability" price change section
-// Items in this section seem to be added to the frontend displayed cart total, making the total displayed there and in popup different
+// 0. Fix edgecases: "Keep in Cart", "Availability" price change section, and Returnable packaging
+
+// Items in Keep in Cart section seem to be added to the frontend displayed cart total, making the total displayed there and in popup different
 // However, the website blocks user from continue to checkout until these 'Availability change' items have been dealt with...
 // Then it calls cart-review/item/{id}, and totals + shopping cart are updated
 // This means maybe we do not need to handle anything here...
 
-// 2. Core feature: Popup with a form for user config and display of totals (check webflow designs)
-// 3. Storage: Implement persistent user-item assignment state
+// '+ Returnable packaging CZK 5.00 (included in cart total, but not counted by the extension) (see screenshot)
+
+// 1. Implement reset user assignment feature
+// 2. Implement Popup UI (webflow design)
+
+// Also, fix CSS bug for injected buttons positioning
+
+// 3. Popup forms to configure users
 // 4. Tests (jest, https://lusito.github.io/mockzilla-webextension/, https://sqaexperts.com/testing-browser-extensions/)
 // 5. Security: Mozilla extension-workshop security recommends to use iframes, not native buttons : https://extensionworkshop.com/documentation/develop/build-a-secure-extension/
-// 6. Bundling/Refactor: Rollup.js to prep for publication and refactors to separate modules (and swap to TS)
-// 7. Language and Locale: i18n, check how it runs on German version, etc. Add czech language to the popup config?
-// 8. Publish for firefox
-// 9. Multi-browser support
+// 6. Bundling/Refactor: Rollup.js to prep for publication (and optional refactors to separate modules + swap to TS)
+// 7. Language and Locale: i18n, check how it runs on German Rohlik version, etc. Add Czech language to the popup config?
+// 8. Publish for Firefox
+// 9. Promote and gather feedback
+// 10. Multi-browser support
 
-// * Should normalise productId as ALWAYS a string (it can be a number when coming from rohlik api)*
-
-// '+ Returnable packaging CZK 5.00 (included in cart total, but not counted by the extension)
-// CSS for button positioning broke
+// ? Should normalize productId as ALWAYS a string (it can be a number when coming from Rohlik api and in the background script)*
+// ? Sometimes when navigating away and back, the buttons don't inject. We need some retry logic for this case.

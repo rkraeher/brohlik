@@ -2,14 +2,28 @@
 /// <reference path="./browser.d.ts" />
 /// <reference path="./types.d.ts" />
 
-const CART_REVIEW_ENDPOINT =
-  'https://www.rohlik.cz/services/frontend-service/v2/cart-review';
+const BACKGROUND_CONSTANTS = {
+  CART_REVIEW_ENDPOINT:
+    'https://www.rohlik.cz/services/frontend-service/v2/cart-review',
+  ACTIONS: {
+    INJECT_ALL_BUTTONS: 'INJECT_ALL_BUTTONS',
+    INJECT_BUTTON: 'INJECT_BUTTON',
+    UPDATE_USER: 'UPDATE_USER',
+  },
+  DEFAULT_USER: 'JT',
+};
 
 /**
- * Background script state store
+ * In-Memory State
  * @type ShoppingCart
  */
 const shoppingCart = {};
+
+// ======= Startup =======
+(async function initBackgroundScript() {
+  await hydrateShoppingCart();
+  await initShoppingCart();
+})();
 
 /**
  * Load persisted shoppingCart from browser.storage into memory
@@ -25,24 +39,30 @@ async function hydrateShoppingCart() {
   });
 }
 
-(async function initBackground() {
-  await hydrateShoppingCart();
-  await initShoppingCart();
-})();
+/**
+ * Initializes the shopping cart by fetching cart data, adding available items, and injecting UI buttons.
+ */
+async function initShoppingCart() {
+  try {
+    const response = await fetch(
+      `${BACKGROUND_CONSTANTS.CART_REVIEW_ENDPOINT}/check-cart`
+    );
+    /** @type {{ data: CartData }} */
+    const { data } = await response.json();
 
-// doesn't include items left in keep in cart section, or if there returnable packaging cost added, but the website DOES include them in the total
-// this total reflects ONLY the cost of the items, not tip nor the 'to be calculated' delivery fee
-function calculateTotals() {
-  /** @type {Totals} */
-  const totals = { JT: 0, RK: 0, Shared: 0 };
-  for (const item of Object.values(shoppingCart)) {
-    if (item?.user && item?.price && item?.quantity) {
-      totals[item.user] = (totals[item.user] || 0) + item.price * item.quantity;
-    }
+    const availableItems = getAvailableItems(data);
+    for (const item of availableItems) await addItem(item);
+
+    await dispatchInjectAllButtons();
+  } catch (error) {
+    console.error('Error fetching cart data:', error);
   }
-  return totals;
 }
 
+// ======= Messaging Dispatchers and Handlers =======
+/**
+ * Retrieves the currently active tab in the window that matches the Rohlik domain.
+ */
 async function getActiveTab() {
   return await browser.tabs.query({
     active: true,
@@ -52,85 +72,62 @@ async function getActiveTab() {
 }
 
 /**
- * Add a new item to the shopping cart.
- * @param {CartItem} item
+ * Send a message to the active tab asking content script to inject all buttons.
  */
-async function addItem(item) {
-  const { productId, price, quantity, productName } = item;
-  if (!productId) return;
-  const defaultUser = 'JT';
-
-  const existingUser = shoppingCart[productId]?.user;
-  const user = existingUser || defaultUser;
-
-  shoppingCart[productId] = {
-    user,
-    price,
-    quantity,
-    productName,
-    productId,
-  };
+async function dispatchInjectAllButtons() {
+  try {
+    const tabs = await getActiveTab();
+    if (!tabs || !tabs[0]) return;
+    await browser.tabs.sendMessage(tabs[0].id, {
+      action: BACKGROUND_CONSTANTS.ACTIONS.INJECT_ALL_BUTTONS,
+      shoppingCart,
+    });
+  } catch (err) {
+    console.warn(
+      `Could not send ${BACKGROUND_CONSTANTS.ACTIONS.INJECT_ALL_BUTTONS} message`,
+      err
+    );
+  }
 }
 
 /**
- * Update an existing item in the shopping cart.
- * @param {CartItem} item
+ * Send a message to the active tab asking content script to inject button for a product.
+ * @param {number} productId
  */
-async function updateItem(item) {
-  const { productId, price, quantity, productName, user } = item;
-  if (!productId) return;
-
-  const defaultUser = 'JT';
-  const isNewItem = !user && !shoppingCart[productId]?.user;
-
-  if (isNewItem)
-    try {
-      const tabs = await getActiveTab();
-      await browser.tabs.sendMessage(tabs[0].id, {
-        action: 'INJECT_BROHLIK_BUTTON',
-        productId,
-      });
-    } catch (err) {
-      console.warn('Could not send message to tab', err);
-    }
-
-  /** @type CartItem */
-  const updatedItem = {
-    user: user || shoppingCart[productId]?.user || defaultUser,
-    price,
-    quantity,
-    productName,
-    productId,
-  };
-
-  Object.keys(updatedItem).forEach((key) => {
-    const typedKey = /** @type {keyof CartItem} */ (key);
-    if (updatedItem[typedKey] == null) {
-      delete updatedItem[typedKey];
-    }
-  });
-
-  shoppingCart[productId] = {
-    ...shoppingCart[productId],
-    ...updatedItem,
-  };
+async function dispatchInjectButton(productId) {
+  try {
+    const tabs = await getActiveTab();
+    if (!tabs || !tabs[0]) return;
+    await browser.tabs.sendMessage(tabs[0].id, {
+      action: BACKGROUND_CONSTANTS.ACTIONS.INJECT_BUTTON,
+      productId,
+    });
+  } catch (err) {
+    console.warn(
+      `Could not send ${BACKGROUND_CONSTANTS.ACTIONS.INJECT_BUTTON} message`,
+      err
+    );
+  }
 }
 
 /**
- * Delete items from shoppingCart state that have been removed from the client-side cart
- * @param {CartData} data
+ * Handles messages sent from the content script and performs actions
+ * @param {{ action: MessageAction, productId?: number, user?: string }} message
  */
-function deleteRemovedItems(data) {
-  const currentProductIds = new Set(Object.keys(data?.items || {}));
-
-  Object.keys(shoppingCart).forEach((productId) => {
-    if (!currentProductIds.has(productId)) {
-      console.log('deleted item', shoppingCart[productId]);
-      delete shoppingCart[productId];
-    }
-  });
+async function handleContentMessage(message) {
+  if (
+    message.action === BACKGROUND_CONSTANTS.ACTIONS.UPDATE_USER &&
+    message?.productId &&
+    message?.user
+  ) {
+    await updateItem({
+      productId: message.productId,
+      user: message.user,
+    });
+  }
 }
 
+// ======= Cart Utilities =======
 /**
  * @param {CartData} data
  * @return {Array<CartItem>}
@@ -145,6 +142,104 @@ function getAvailableItems(data) {
   );
 }
 
+/**
+ * Add a new item to the shopping cart.
+ * @param {CartItem} item
+ */
+async function addItem(item) {
+  const { productId, price, quantity, productName } = item;
+  if (!productId) return;
+
+  const existingUser = shoppingCart[productId]?.user;
+  const user = existingUser || BACKGROUND_CONSTANTS.DEFAULT_USER;
+
+  shoppingCart[productId] = {
+    user,
+    price,
+    quantity,
+    productName,
+    productId,
+  };
+
+  await browser.storage.local.set({ shoppingCart });
+}
+
+/**
+ * Update an existing item in the shopping cart.
+ * @param {CartItem} item
+ */
+async function updateItem(item) {
+  const { productId, price, quantity, productName } = item;
+  if (!productId) return;
+
+  const isNewItem = !item?.user && !shoppingCart[productId]?.user;
+
+  const user =
+    item?.user || // updated user
+    shoppingCart[productId]?.user || // existing user
+    BACKGROUND_CONSTANTS.DEFAULT_USER; // no user, so new item
+
+  if (isNewItem) await dispatchInjectButton(productId);
+
+  /** @type CartItem */
+  const updatedItem = {
+    user,
+    price,
+    quantity,
+    productName,
+    productId,
+  };
+
+  /**
+   * Strip null/undefined properties so merging doesn't overwrite existing values
+   * @type {Partial<CartItem>}
+   */
+  const cleanedUpdatedItem = Object.fromEntries(
+    Object.entries(updatedItem).filter(([, v]) => v != null)
+  );
+
+  shoppingCart[productId] = {
+    ...shoppingCart[productId],
+    ...cleanedUpdatedItem,
+  };
+
+  await browser.storage.local.set({ shoppingCart });
+}
+
+/**
+ * Delete items from shoppingCart state that have been removed from the website cart
+ * @param {CartData} data
+ */
+async function deleteRemovedItems(data) {
+  const currentProductIds = new Set(Object.keys(data?.items || {}));
+
+  Object.keys(shoppingCart).forEach((productId) => {
+    if (!currentProductIds.has(productId)) {
+      delete shoppingCart[productId];
+    }
+  });
+
+  await browser.storage.local.set({ shoppingCart });
+}
+
+// ======= Totals Calculation =======
+
+// TODO: doesn't include items left in keep in cart section, or if there returnable packaging cost added, but the website DOES include them in the total
+// this total reflects ONLY the cost of the items, not tip nor the 'to be calculated' delivery fee
+
+/** This is only called from the popup script and runs calculations on the in-memory state */
+function calculateTotals() {
+  /** @type {Totals} */
+  const totals = { JT: 0, RK: 0, Shared: 0 }; // these properties will need to be dynamic
+  for (const item of Object.values(shoppingCart)) {
+    if (item?.user && item?.price && item?.quantity) {
+      totals[item.user] = (totals[item.user] || 0) + item.price * item.quantity;
+    }
+  }
+  return totals;
+}
+
+// ======= WebRequest Interceptor =======
 /**
  * Intercepts cart data and updates the shopping cart.
  * @param {any} details
@@ -164,68 +259,30 @@ function interceptor(details) {
 
   filter.onstop = async () => {
     const data = JSON.parse(response)?.data;
-    deleteRemovedItems(data);
+    await deleteRemovedItems(data);
 
     const availableItems = getAvailableItems(data);
 
     for (const item of availableItems) await updateItem(item);
-    // TODO: It might make more sense to set this directly in updateItem and addItem,
-    // so it doesn't need to also be called each time those functions called
-    await browser.storage.local.set({ shoppingCart });
 
     filter.close();
   };
 }
 
-async function initShoppingCart() {
-  try {
-    const response = await fetch(`${CART_REVIEW_ENDPOINT}/check-cart`);
-    /** @type {{ data: CartData }} */
-    const { data } = await response.json();
-
-    const availableItems = getAvailableItems(data);
-    for (const item of availableItems) await addItem(item);
-
-    await browser.storage.local.set({ shoppingCart });
-
-    const tabs = await getActiveTab();
-    await browser.tabs.sendMessage(tabs[0].id, {
-      action: 'INJECT_ALL_BROHLIK_BUTTONS',
-      shoppingCart,
-    });
-  } catch (error) {
-    console.error('Error fetching cart data:', error);
-  }
-}
-
-browser.tabs.onUpdated.addListener(initShoppingCart);
-browser.tabs.onUpdated.addListener((tabId) => browser.pageAction.show(tabId)); // clicking address bar icon opens the popup
-
 browser.webRequest.onBeforeRequest.addListener(
   interceptor,
   {
-    urls: [`${CART_REVIEW_ENDPOINT}/*`],
+    urls: [`${BACKGROUND_CONSTANTS.CART_REVIEW_ENDPOINT}/*`],
     types: ['xmlhttprequest'],
   },
   ['blocking']
 );
 
-/**
- * Handles messages sent from the content script and performs actions
- * @param {{ action: MessageAction, productId?: number, user?: string }} message
- */
-async function handleContentMessage(message) {
-  console.log(message);
+// ======= Browser Listeners =======
+browser.tabs.onUpdated.addListener(initShoppingCart);
 
-  if (message.action === 'UPDATE_USER' && message?.productId && message?.user) {
-    await updateItem({
-      productId: message.productId,
-      user: message.user,
-    });
-
-    await browser.storage.local.set({ shoppingCart });
-  }
-}
+/** Clicking the address bar icon (pageAction) opens the popup */
+browser.tabs.onUpdated.addListener((tabId) => browser.pageAction.show(tabId));
 
 browser.runtime.onMessage.addListener(async (message) => {
   try {

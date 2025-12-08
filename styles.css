@@ -15,9 +15,7 @@
 
 .user-one-btn,
 .user-one-btn:hover {
-  background: var(
-    --color-icon-brand
-  ); /* use rohlik's color variables, which are accessible from the browser */
+  background: var(--color-icon-brand); /* Use Rohlik's color variables */
 }
 
 .user-two-btn,
