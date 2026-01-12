@@ -8,7 +8,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('jt-total').textContent = `${totals.JT.toFixed(
     2
   )} Kč`;
-  document.getElementById(
-    'shared-total'
-  ).textContent = `${totals.Shared.toFixed(2)} Kč`;
+  document.getElementById('sub-total').textContent = `${totals.subtotal.toFixed(
+    2
+  )} Kč`;
 });

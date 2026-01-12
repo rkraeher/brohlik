@@ -203,7 +203,7 @@ browser.runtime.onMessage.addListener(async (message) => {
 
 // TODOS:
 
-// 0. Fix edgecases: "Keep in Cart", "Availability" price change section, and Returnable packaging
+// 0. Fix edgecases: "Keep in Cart", "Availability" price change section, Returnable packaging, Pharmacy section (no buttons injected)
 
 // Items in Keep in Cart section seem to be added to the frontend displayed cart total, making the total displayed there and in popup different
 // However, the website blocks user from continue to checkout until these 'Availability change' items have been dealt with...
@@ -228,3 +228,4 @@ browser.runtime.onMessage.addListener(async (message) => {
 
 // ? Should normalize productId as ALWAYS a string (it can be a number when coming from Rohlik api and in the background script)*
 // ? Sometimes when navigating away and back, the buttons don't inject. We need some retry logic for this case.
+// ? I wonder if having a report on which items were assigned to whom is a good idea for brohlik?

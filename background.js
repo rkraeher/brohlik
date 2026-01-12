@@ -230,12 +230,29 @@ async function deleteRemovedItems(data) {
 /** This is only called from the popup script and runs calculations on the in-memory state */
 function calculateTotals() {
   /** @type {Totals} */
-  const totals = { JT: 0, RK: 0, Shared: 0 }; // these properties will need to be dynamic
+  const totals = { JT: 0, RK: 0 };
+  let shared = 0;
+
   for (const item of Object.values(shoppingCart)) {
-    if (item?.user && item?.price && item?.quantity) {
-      totals[item.user] = (totals[item.user] || 0) + item.price * item.quantity;
+    if (!item?.user || !item?.price || !item?.quantity) continue;
+
+    const cost = item.price * item.quantity;
+
+    if (item.user === 'Shared') {
+      shared += cost;
+    } else {
+      totals[item.user] += cost;
     }
   }
+
+  const userCount = Object.keys(totals).length;
+  const sharedPerUser = userCount ? shared / userCount : 0;
+
+  totals.JT += sharedPerUser;
+  totals.RK += sharedPerUser;
+
+  totals.subtotal = totals.JT + totals.RK;
+
   return totals;
 }
 
